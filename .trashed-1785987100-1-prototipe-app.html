@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panen Scan — Deteksi Kematangan & Estimasi Berat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#132118;
+    --surface:#1c3225;
+    --surface-2:#22392a;
+    --line: rgba(243,239,227,0.12);
+    --text:#f3efe3;
+    --muted:#9fb3a0;
+    --ripe:#e8542a;
+    --half:#e8b72a;
+    --unripe:#5aa85a;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(232,84,42,0.08), transparent),
+      var(--bg);
+    color:var(--text);
+    font-family:'Inter', sans-serif;
+    min-height:100vh;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 20px 80px;}
+
+  /* Header / signature spectrum bar */
+  header{margin-bottom:36px;}
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:10px;
+  }
+  h1{
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    font-size:clamp(28px, 4vw, 44px);
+    margin:0 0 8px;
+    line-height:1.05;
+  }
+  .sub{color:var(--muted);font-size:15px;max-width:640px;line-height:1.55;margin-bottom:24px;}
+
+  .spectrum{
+    position:relative;
+    height:14px;
+    border-radius:999px;
+    background:linear-gradient(90deg, var(--unripe) 0%, var(--half) 50%, var(--ripe) 100%);
+    margin-bottom:10px;
+  }
+  .spectrum-labels{
+    display:flex;justify-content:space-between;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;color:var(--muted);letter-spacing:0.05em;text-transform:uppercase;
+  }
+
+  .grid{display:grid;grid-template-columns:340px 1fr;gap:24px;}
+  @media (max-width:860px){.grid{grid-template-columns:1fr;}}
+
+  .panel{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:20px;
+  }
+  .panel + .panel{margin-top:20px;}
+  .panel h2{
+    font-family:'Fraunces', serif;
+    font-size:17px;font-weight:600;margin:0 0 14px;
+  }
+
+  label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px;margin-top:14px;}
+  label:first-of-type{margin-top:0;}
+  select, input[type=number]{
+    width:100%;
+    background:var(--surface-2);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:9px 10px;
+    border-radius:9px;
+    font-family:'Inter', sans-serif;
+    font-size:14px;
+  }
+  select:focus, input:focus, button:focus-visible, .dropzone:focus-visible{
+    outline:2px solid var(--half);outline-offset:2px;
+  }
+
+  .dropzone{
+    border:1.5px dashed var(--line);
+    border-radius:var(--radius);
+    padding:26px 16px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  .dropzone:hover, .dropzone.drag{border-color:var(--half);background:rgba(232,183,42,0.06);}
+  .dropzone p{margin:0;font-size:13.5px;color:var(--muted);}
+  .dropzone strong{color:var(--text);font-weight:600;}
+
+  button.primary{
+    width:100%;
+    margin-top:16px;
+    background:var(--ripe);
+    color:#fff;
+    border:none;
+    padding:12px;
+    border-radius:9px;
+    font-weight:600;
+    font-size:14.5px;
+    cursor:pointer;
+    transition:filter .15s ease;
+  }
+  button.primary:hover{filter:brightness(1.08);}
+  button.primary:disabled{opacity:0.4;cursor:not-allowed;}
+
+  .canvas-holder{
+    position:relative;
+    background:var(--surface-2);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    display:flex;align-items:center;justify-content:center;
+    min-height:340px;
+    overflow:hidden;
+  }
+  .canvas-holder .empty{color:var(--muted);font-size:13.5px;text-align:center;padding:20px;}
+  canvas{max-width:100%;display:block;}
+
+  .stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px;}
+  @media (max-width:640px){.stat-row{grid-template-columns:repeat(2,1fr);}}
+  .stat{
+    background:var(--surface-2);
+    border:1px solid var(--line);
+    border-radius:11px;
+    padding:14px;
+  }
+  .stat .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:7px;}
+  .stat .num{
+    font-family:'JetBrains Mono', monospace;
+    font-size:22px;font-weight:700;display:block;margin-top:6px;
+  }
+  .stat .lbl{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;}
+
+  table{width:100%;border-collapse:collapse;margin-top:18px;font-size:13.5px;}
+  th{
+    text-align:left;color:var(--muted);font-weight:500;font-size:11.5px;
+    text-transform:uppercase;letter-spacing:0.05em;
+    padding:8px 10px;border-bottom:1px solid var(--line);
+  }
+  td{padding:9px 10px;border-bottom:1px solid var(--line);font-family:'JetBrains Mono', monospace;}
+  td.cat{font-family:'Inter', sans-serif;}
+  .badge{
+    display:inline-flex;align-items:center;gap:6px;
+    padding:3px 9px;border-radius:999px;font-size:12px;font-family:'Inter', sans-serif;
+  }
+
+  .note{
+    font-size:12px;color:var(--muted);line-height:1.6;margin-top:16px;
+    border-top:1px solid var(--line);padding-top:14px;
+  }
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Prototipe · Computer Vision Pertanian</div>
+    <h1>Panen Scan</h1>
+    <p class="sub">Pindai foto kelapa sawit, buah, atau sayur — aplikasi menghitung jumlah objek, mengklasifikasikan tingkat kematangan, dan memperkirakan total berat panen.</p>
+    <div class="spectrum"></div>
+    <div class="spectrum-labels"><span>Mentah</span><span>Mengkal</span><span>Matang</span></div>
+  </header>
+
+  <div class="grid">
+    <!-- CONTROL PANEL -->
+    <div>
+      <div class="panel">
+        <h2>1. Unggah foto</h2>
+        <div class="dropzone" id="dropzone" tabindex="0">
+          <p><strong>Klik untuk pilih foto</strong><br>atau seret & lepas di sini</p>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" class="hidden">
+      </div>
+
+      <div class="panel">
+        <h2>2. Jenis objek</h2>
+        <label for="preset">Komoditas</label>
+        <select id="preset">
+          <option value="sawit">Kelapa sawit (TBS)</option>
+          <option value="tomat">Tomat / cabai merah</option>
+          <option value="pisang">Pisang</option>
+          <option value="sayurHijau">Sayur hijau (cabai/timun hijau, dll)</option>
+        </select>
+
+        <label for="avgWeight">Rata-rata berat per buah matang (gram)</label>
+        <input type="number" id="avgWeight" value="120" min="1">
+
+        <label for="sensitivity">Sensitivitas deteksi (ukuran objek minimum)</label>
+        <select id="sensitivity">
+          <option value="small">Tinggi — objek kecil/rapat (mis. brondolan sawit)</option>
+          <option value="medium" selected>Sedang</option>
+          <option value="large">Rendah — objek besar & terpisah</option>
+        </select>
+
+        <button class="primary" id="scanBtn" disabled>Pindai foto</button>
+      </div>
+
+      <div class="note" id="noteBox">
+        Prototipe ini memakai segmentasi warna (heuristik) di browser untuk mendemonstrasikan alur kerja — bukan model machine learning terlatih. Untuk akurasi produksi, langkah selanjutnya adalah melatih model deteksi objek (mis. YOLO) dengan dataset foto asli per komoditas serta kalibrasi berat dari data timbangan sungguhan.
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div>
+      <div class="panel">
+        <h2>Hasil pemindaian</h2>
+        <div class="canvas-holder" id="canvasHolder">
+          <div class="empty" id="emptyState">Belum ada foto. Unggah foto di panel kiri untuk mulai.</div>
+        </div>
+
+        <div class="stat-row" id="statRow" style="display:none;">
+          <div class="stat">
+            <span class="lbl">Total buah</span>
+            <span class="num" id="statTotal">0</span>
+          </div>
+          <div class="stat">
+            <span class="dot" style="background:var(--ripe)"></span>
+            <span class="lbl">Matang</span>
+            <span class="num" id="statRipe">0</span>
+          </div>
+          <div class="stat">
+            <span class="dot" style="background:var(--half)"></span>
+            <span class="lbl">Mengkal</span>
+            <span class="num" id="statHalf">0</span>
+          </div>
+          <div class="stat">
+            <span class="dot" style="background:var(--unripe)"></span>
+            <span class="lbl">Mentah</span>
+            <span class="num" id="statUnripe">0</span>
+          </div>
+        </div>
+
+        <div class="stat-row" id="weightRow" style="display:none; grid-template-columns:1fr;">
+          <div class="stat">
+            <span class="lbl">Estimasi total berat</span>
+            <span class="num" id="statWeight">0 kg</span>
+          </div>
+        </div>
+
+        <table id="resultTable" class="hidden">
+          <thead><tr><th>#</th><th>Kategori</th><th>Estimasi berat</th></tr></thead>
+          <tbody id="resultBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<canvas id="workCanvas" class="hidden"></canvas>
+<canvas id="displayCanvas" class="hidden"></canvas>
+
+<script>
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const scanBtn = document.getElementById('scanBtn');
+const canvasHolder = document.getElementById('canvasHolder');
+const emptyState = document.getElementById('emptyState');
+const workCanvas = document.getElementById('workCanvas');
+const displayCanvas = document.getElementById('displayCanvas');
+
+let loadedImage = null;
+
+// ---- Preset ripeness rules ----
+// Each classify function receives {h, s, v} (0-360, 0-1, 0-1) and returns 'ripe' | 'half' | 'unripe' | null (reject)
+const PRESETS = {
+  sawit: {
+    label: 'Kelapa sawit (TBS)',
+    minSat: 0.28,
+    classify: ({h, s, v}) => {
+      if (v < 0.12) return null; // terlalu gelap, kemungkinan bayangan
+      if ((h >= 0 && h <= 35) || h >= 345) return 'ripe';
+      if (h > 35 && h <= 55) return 'half';
+      return 'unripe';
+    }
+  },
+  tomat: {
+    label: 'Tomat / cabai merah',
+    minSat: 0.30,
+    classify: ({h, s, v}) => {
+      if (h <= 12 || h >= 350) return 'ripe';
+      if (h > 12 && h <= 45) return 'half';
+      return 'unripe';
+    }
+  },
+  pisang: {
+    label: 'Pisang',
+    minSat: 0.20,
+    classify: ({h, s, v}) => {
+      if (h > 40 && h <= 65) return 'ripe';
+      if (h > 65 && h <= 90) return 'half';
+      return 'unripe';
+    }
+  },
+  sayurHijau: {
+    label: 'Sayur hijau',
+    minSat: 0.15,
+    classify: ({h, s, v}) => {
+      // Untuk sayur hijau, pembeda utamanya adalah kejenuhan & kegelapan warna, bukan hue
+      if (h < 70 || h > 170) return null;
+      if (s > 0.55 && v < 0.55) return 'ripe';
+      if (s > 0.32) return 'half';
+      return 'unripe';
+    }
+  }
+};
+
+const SENSITIVITY = {
+  small: 12,
+  medium: 30,
+  large: 70
+};
+
+function showFile(file){
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      loadedImage = img;
+      drawInitial(img);
+      scanBtn.disabled = false;
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function drawInitial(img){
+  emptyState.classList.add('hidden');
+  const maxW = 640;
+  const scale = Math.min(1, maxW / img.width);
+  displayCanvas.width = img.width * scale;
+  displayCanvas.height = img.height * scale;
+  displayCanvas.classList.remove('hidden');
+  if (!canvasHolder.contains(displayCanvas)) canvasHolder.appendChild(displayCanvas);
+  const ctx = displayCanvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, displayCanvas.width, displayCanvas.height);
+  document.getElementById('statRow').style.display = 'none';
+  document.getElementById('weightRow').style.display = 'none';
+  document.getElementById('resultTable').classList.add('hidden');
+}
+
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('keydown', (e) => { if(e.key === 'Enter' || e.key === ' ') fileInput.click(); });
+fileInput.addEventListener('change', (e) => { if(e.target.files[0]) showFile(e.target.files[0]); });
+['dragover','dragenter'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); }));
+dropzone.addEventListener('drop', (e) => { if(e.dataTransfer.files[0]) showFile(e.dataTransfer.files[0]); });
+
+function rgbToHsv(r, g, b){
+  r/=255; g/=255; b/=255;
+  const max = Math.max(r,g,b), min = Math.min(r,g,b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0){
+    if (max === r) h = 60 * (((g-b)/d) % 6);
+    else if (max === g) h = 60 * ((b-r)/d + 2);
+    else h = 60 * ((r-g)/d + 4);
+  }
+  if (h < 0) h += 360;
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+  return {h, s, v};
+}
+
+function runScan(){
+  if (!loadedImage) return;
+  const preset = PRESETS[document.getElementById('preset').value];
+  const minArea = SENSITIVITY[document.getElementById('sensitivity').value];
+  const avgWeightG = parseFloat(document.getElementById('avgWeight').value) || 100;
+
+  // Work at reduced resolution for performance
+  const workW = 260;
+  const scale = workW / loadedImage.width;
+  const workH = Math.round(loadedImage.height * scale);
+  workCanvas.width = workW;
+  workCanvas.height = workH;
+  const wctx = workCanvas.getContext('2d');
+  wctx.drawImage(loadedImage, 0, 0, workW, workH);
+  const imgData = wctx.getImageData(0, 0, workW, workH);
+  const data = imgData.data;
+
+  // Build foreground mask: reject near-white / near-black / low-saturation background
+  const mask = new Uint8Array(workW * workH);
+  const hMap = new Float32Array(workW * workH);
+  const sMap = new Float32Array(workW * workH);
+  const vMap = new Float32Array(workW * workH);
+
+  for (let i = 0; i < workW * workH; i++){
+    const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+    const {h, s, v} = rgbToHsv(r, g, b);
+    hMap[i] = h; sMap[i] = s; vMap[i] = v;
+    const isBackground = (s < preset.minSat) || (v > 0.94 && s < 0.18) || v < 0.06;
+    mask[i] = isBackground ? 0 : 1;
+  }
+
+  // Connected components via BFS
+  const visited = new Uint8Array(workW * workH);
+  const components = [];
+  const stack = [];
+
+  for (let y = 0; y < workH; y++){
+    for (let x = 0; x < workW; x++){
+      const idx = y * workW + x;
+      if (mask[idx] === 1 && !visited[idx]){
+        let minX=x, maxX=x, minY=y, maxY=y, count=0;
+        let hSum=0, sSum=0, vSum=0;
+        stack.length = 0;
+        stack.push(idx);
+        visited[idx] = 1;
+        while (stack.length){
+          const cur = stack.pop();
+          const cx = cur % workW, cy = (cur / workW) | 0;
+          count++;
+          hSum += hMap[cur]; sSum += sMap[cur]; vSum += vMap[cur];
+          if (cx < minX) minX = cx; if (cx > maxX) maxX = cx;
+          if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
+          const neighbors = [cur-1, cur+1, cur-workW, cur+workW];
+          for (const n of neighbors){
+            if (n >= 0 && n < workW*workH && mask[n] === 1 && !visited[n]){
+              // avoid wrap-around on row edges
+              const nx = n % workW;
+              if (Math.abs(nx - cx) > 1) continue;
+              visited[n] = 1;
+              stack.push(n);
+            }
+          }
+        }
+        if (count >= minArea){
+          components.push({
+            minX, maxX, minY, maxY, area: count,
+            h: hSum / count, s: sSum / count, v: vSum / count
+          });
+        }
+      }
+    }
+  }
+
+  // Filter out components that touch the border heavily (likely background bleed) and cap max size
+  const totalPixels = workW * workH;
+  const filtered = components.filter(c => c.area < totalPixels * 0.6);
+
+  // Classify each
+  const classified = filtered.map(c => {
+    const cat = preset.classify({h: c.h, s: c.s, v: c.v}) || 'unripe';
+    return {...c, cat};
+  });
+
+  // Weight estimation: proportional to relative pixel area vs average area
+  const avgArea = classified.reduce((a,c) => a + c.area, 0) / (classified.length || 1);
+  const results = classified.map(c => {
+    const weightG = avgWeightG * (c.area / avgArea);
+    return {...c, weightG};
+  });
+
+  renderResults(results, scale);
+}
+
+function catColor(cat){
+  return cat === 'ripe' ? getCss('--ripe') : cat === 'half' ? getCss('--half') : getCss('--unripe');
+}
+function catLabel(cat){
+  return cat === 'ripe' ? 'Matang' : cat === 'half' ? 'Mengkal' : 'Mentah';
+}
+function getCss(varName){
+  return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+}
+
+function renderResults(results, workScale){
+  // Redraw display canvas with overlays
+  const displayScale = displayCanvas.width / loadedImage.width;
+  const ctx = displayCanvas.getContext('2d');
+  ctx.drawImage(loadedImage, 0, 0, displayCanvas.width, displayCanvas.height);
+
+  const boxScale = displayScale / workScale; // convert work-canvas coords to display-canvas coords
+
+  let counts = {ripe:0, half:0, unripe:0};
+  let totalWeightG = 0;
+
+  results.forEach((r, i) => {
+    const x = r.minX * boxScale;
+    const y = r.minY * boxScale;
+    const w = (r.maxX - r.minX) * boxScale;
+    const h = (r.maxY - r.minY) * boxScale;
+    const color = catColor(r.cat);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = color;
+    ctx.font = '11px JetBrains Mono, monospace';
+    const label = `${i+1}`;
+    const tw = ctx.measureText(label).width + 8;
+    ctx.fillRect(x, y - 15, tw, 15);
+    ctx.fillStyle = '#132118';
+    ctx.fillText(label, x + 4, y - 4);
+
+    counts[r.cat]++;
+    totalWeightG += r.weightG;
+  });
+
+  document.getElementById('statRow').style.display = 'grid';
+  document.getElementById('weightRow').style.display = 'grid';
+  document.getElementById('statTotal').textContent = results.length;
+  document.getElementById('statRipe').textContent = counts.ripe;
+  document.getElementById('statHalf').textContent = counts.half;
+  document.getElementById('statUnripe').textContent = counts.unripe;
+  document.getElementById('statWeight').textContent = (totalWeightG/1000).toFixed(2) + ' kg';
+
+  const tbody = document.getElementById('resultBody');
+  tbody.innerHTML = '';
+  results.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${i+1}</td>
+      <td class="cat"><span class="badge" style="background:${catColor(r.cat)}22; color:${catColor(r.cat)}">${catLabel(r.cat)}</span></td>
+      <td>${r.weightG.toFixed(0)} g</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('resultTable').classList.remove('hidden');
+}
+
+scanBtn.addEventListener('click', runScan);
+</script>
+</body>
+</html>
